@@ -211,7 +211,14 @@ class PlayState extends MusicBeatState
 		//unhardcode tricky sing strings lmao
 		TrickyLinesSing = CoolUtil.coolTextFile(Paths.txt('trickySingStrings'));
 		TrickyLinesMiss = CoolUtil.coolTextFile(Paths.txt('trickyMissStrings'));
-		ExTrickyLinesSing = CoolUtil.coolTextFile(Paths.txt('trickyExSingStrings'));
+		var exLinesSuffix:String = switch (SONG.player2)
+		{
+			case 'matt': '-matt';
+			case 'Mario': '-mario';
+			case 'cryingEmoji': '-emoji';
+			default: '';
+		}
+		ExTrickyLinesSing = CoolUtil.coolTextFile(Paths.txt('trickyExSingStrings' + exLinesSuffix));
 
 		//load cutscene text
 		cutsceneText = CoolUtil.coolTextFile(Paths.txt('cutMyBalls'));
