@@ -36,7 +36,7 @@ jobs:
           - os: ubuntu-latest
             target: linux
 
-          - os: macos-latest
+          - os: macos-15-intel
             target: mac
 
     steps:
@@ -202,7 +202,7 @@ jobs:
   ios:
     name: ios
     if: github.event_name == 'workflow_dispatch' && inputs.build_ios
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: Checkout
