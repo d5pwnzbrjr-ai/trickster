@@ -1,3 +1,4 @@
+```yaml
 name: Builds
 
 on:
@@ -7,8 +8,16 @@ on:
       - master
     tags:
       - "v*"
+
   pull_request:
+
   workflow_dispatch:
+    inputs:
+      build_ios:
+        description: Build the iOS version
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -17,14 +26,17 @@ jobs:
   build:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             target: windows
+
           - os: ubuntu-latest
             target: linux
+
           - os: macos-latest
             target: mac
 
@@ -72,6 +84,7 @@ jobs:
         shell: pwsh
         run: |
           $binDirs = Get-ChildItem -Path export/release -Recurse -Directory -Filter bin
+
           if ($binDirs.Count -eq 0) {
             throw "No release bin directory found."
           }
@@ -153,9 +166,11 @@ jobs:
           haxelib git extension-webm https://github.com/KadeDev/extension-webm
 
       - name: Patch extension-webm for Android
+        shell: bash
         run: |
           WEBM_DIR="$(haxelib path extension-webm | head -1)"
           SRC="$WEBM_DIR/project/libwebm/mkvmuxerutil.cpp"
+
           if [ -f "$SRC" ] && ! grep -q '#include <unistd.h>' "$SRC"; then
             sed -i 's/#include <fcntl.h>/#include <fcntl.h>\n#include <unistd.h>/' "$SRC"
           fi
@@ -171,10 +186,12 @@ jobs:
         run: |
           mkdir -p release
           apk="$(find export/release/android -name '*.apk' | head -n 1)"
+
           if [[ -z "$apk" ]]; then
             echo "No APK found."
             exit 1
           fi
+
           cp "$apk" release/trickster-android.apk
 
       - name: Upload artifact
@@ -185,6 +202,7 @@ jobs:
 
   ios:
     name: ios
+    if: github.event_name == 'workflow_dispatch' && inputs.build_ios
     runs-on: macos-latest
 
     steps:
@@ -212,9 +230,11 @@ jobs:
           haxelib git extension-webm https://github.com/KadeDev/extension-webm
 
       - name: Patch extension-webm for iOS
+        shell: bash
         run: |
           WEBM_DIR="$(haxelib path extension-webm | head -1)"
           SRC="$WEBM_DIR/project/libwebm/mkvmuxerutil.cpp"
+
           if [ -f "$SRC" ] && ! grep -q '#include <unistd.h>' "$SRC"; then
             { echo '#include <unistd.h>'; cat "$SRC"; } > "$SRC.tmp" && mv "$SRC.tmp" "$SRC"
           fi
@@ -229,6 +249,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p release
+
           ipa="$(find export/release/ios -name '*.ipa' | head -n 1)"
           app="$(find export/release/ios -name '*.app' -type d | head -n 1)"
 
@@ -248,14 +269,23 @@ jobs:
           path: |
             release/trickster-ios.ipa
             release/trickster-ios.zip
+          if-no-files-found: ignore
 
   release:
     name: Upload release
+
     needs:
       - build
       - android
       - ios
-    if: github.event_name != 'pull_request'
+
+    if: >-
+      always() &&
+      github.event_name != 'pull_request' &&
+      needs.build.result == 'success' &&
+      needs.android.result == 'success' &&
+      (needs.ios.result == 'success' || needs.ios.result == 'skipped')
+
     runs-on: ubuntu-latest
 
     steps:
@@ -288,3 +318,4 @@ jobs:
           prerelease: ${{ steps.release.outputs.prerelease }}
           overwrite_files: true
           files: release-assets/*
+```
