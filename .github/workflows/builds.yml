@@ -22,6 +22,11 @@ permissions:
   contents: write
 
 jobs:
+
+  # ==========================================
+  # WINDOWS / LINUX / MAC
+  # ==========================================
+
   build:
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
@@ -50,13 +55,19 @@ jobs:
 
       - name: Install macOS dependencies
         if: matrix.target == 'mac'
-        run: brew install vlc
+        run: |
+          brew install vlc
 
       - name: Install Linux dependencies
         if: matrix.target == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y g++-multilib gcc-multilib libc6-dev-i386 libvlc-dev libvlccore-dev
+          sudo apt-get install -y \
+            g++-multilib \
+            gcc-multilib \
+            libc6-dev-i386 \
+            libvlc-dev \
+            libvlccore-dev
 
       - name: Install Haxelibs
         shell: bash
@@ -74,10 +85,12 @@ jobs:
           haxelib git extension-webm https://github.com/KadeDev/extension-webm
 
       - name: Rebuild extension-webm
-        run: haxelib run lime rebuild extension-webm ${{ matrix.target }}
+        run: |
+          haxelib run lime rebuild extension-webm ${{ matrix.target }}
 
       - name: Build
-        run: haxelib run lime build ${{ matrix.target }} -release
+        run: |
+          haxelib run lime build ${{ matrix.target }} -release
 
       - name: Package build
         shell: pwsh
@@ -89,19 +102,35 @@ jobs:
           }
 
           $staging = "release/trickster-${{ matrix.target }}"
+
           New-Item -ItemType Directory -Force -Path $staging | Out-Null
 
           foreach ($bin in $binDirs) {
-            Copy-Item -Path (Join-Path $bin.FullName "*") -Destination $staging -Recurse -Force
+            Copy-Item -Path (Join-Path $bin.FullName "*") `
+              -Destination $staging -Recurse -Force
           }
 
-          Compress-Archive -Path "$staging/*" -DestinationPath "release/trickster-${{ matrix.target }}.zip" -Force
+          if (-not (Test-Path $staging) -or
+              (Get-ChildItem $staging -Force).Count -eq 0) {
+            throw "Release package is empty."
+          }
+
+          Compress-Archive `
+            -Path "$staging/*" `
+            -DestinationPath "release/trickster-${{ matrix.target }}.zip" `
+            -Force
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: trickster-${{ matrix.target }}
           path: release/trickster-${{ matrix.target }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  # ==========================================
+  # ANDROID
+  # ==========================================
 
   android:
     name: android
@@ -118,19 +147,43 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 15859902
+          packages: ''
+          accept-android-sdk-licenses: true
 
-      - name: Install Android NDK
+      - name: Install Android SDK and NDK
         shell: bash
         run: |
-          sdkmanager "platforms;android-29" "build-tools;34.0.0" "ndk;21.4.7075529"
+          set -e
+
+          sdkmanager --sdk_root="${ANDROID_HOME}" --install \
+            "platform-tools" \
+            "platforms;android-29" \
+            "build-tools;34.0.0" \
+            "ndk;21.4.7075529"
+
           echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/21.4.7075529" >> "$GITHUB_ENV"
           echo "ANDROID_SDK=${ANDROID_HOME}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME}" >> "$GITHUB_ENV"
+
+      - name: Verify Android SDK
+        shell: bash
+        run: |
+          test -d "${ANDROID_HOME}/platforms/android-29"
+          test -d "${ANDROID_HOME}/build-tools/34.0.0"
+          test -d "${ANDROID_HOME}/ndk/21.4.7075529"
+
+          echo "Android SDK installation verified."
+          java -version
+          sdkmanager --version
 
       - name: Configure Lime Android
         shell: bash
         run: |
           mkdir -p "$HOME/.lime"
+
           cat > "$HOME/.lime/config.xml" <<EOF
           <?xml version="1.0" encoding="utf-8"?>
           <config>
@@ -161,6 +214,7 @@ jobs:
           haxelib install actuate
           haxelib install newgrounds 1.1.5
           haxelib install polymod 1.5.2
+
           haxelib git extension-androidtools https://github.com/jigsaw-4277821/extension-androidtools.git
           haxelib git extension-webm https://github.com/KadeDev/extension-webm
 
@@ -175,34 +229,52 @@ jobs:
           fi
 
       - name: Rebuild extension-webm
-        run: haxelib run lime rebuild extension-webm android -DHXCPP_ARM64
+        run: |
+          haxelib run lime rebuild extension-webm android -DHXCPP_ARM64
 
       - name: Build Android
-        run: haxelib run lime build android -release
+        run: |
+          haxelib run lime build android -release
 
       - name: Collect APK
         shell: bash
         run: |
+          set -e
+
           mkdir -p release
-          apk="$(find export/release/android -name '*.apk' | head -n 1)"
+
+          apk="$(find export/release/android -name '*.apk' -type f | head -n 1)"
 
           if [[ -z "$apk" ]]; then
             echo "No APK found."
+            find export -maxdepth 5 -type f
             exit 1
           fi
 
           cp "$apk" release/trickster-android.apk
 
-      - name: Upload artifact
+          echo "Android APK collected: $apk"
+
+      - name: Upload Android artifact
         uses: actions/upload-artifact@v4
         with:
           name: trickster-android
           path: release/trickster-android.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  # ==========================================
+  # IOS
+  # ==========================================
 
   ios:
     name: ios
-    if: github.event_name == 'workflow_dispatch' && inputs.build_ios
-    runs-on: macos-15-intel
+
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.build_ios) ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+
+    runs-on: macos-15
 
     steps:
       - name: Checkout
@@ -226,6 +298,7 @@ jobs:
           haxelib install actuate
           haxelib install newgrounds 1.1.5
           haxelib install polymod 1.5.2
+
           haxelib git extension-webm https://github.com/KadeDev/extension-webm
 
       - name: Patch extension-webm for iOS
@@ -235,40 +308,54 @@ jobs:
           SRC="$WEBM_DIR/project/libwebm/mkvmuxerutil.cpp"
 
           if [ -f "$SRC" ] && ! grep -q '#include <unistd.h>' "$SRC"; then
-            { echo '#include <unistd.h>'; cat "$SRC"; } > "$SRC.tmp" && mv "$SRC.tmp" "$SRC"
+            { echo '#include <unistd.h>'; cat "$SRC"; } > "$SRC.tmp"
+            mv "$SRC.tmp" "$SRC"
           fi
 
       - name: Rebuild extension-webm
-        run: haxelib run lime rebuild extension-webm ios
+        run: |
+          haxelib run lime rebuild extension-webm ios
 
       - name: Build iOS
-        run: haxelib run lime build ios -release -nosign
+        run: |
+          haxelib run lime build ios -release -nosign
 
       - name: Collect iOS build
         shell: bash
         run: |
+          set -e
+
           mkdir -p release
 
-          ipa="$(find export/release/ios -name '*.ipa' | head -n 1)"
+          ipa="$(find export/release/ios -name '*.ipa' -type f | head -n 1)"
           app="$(find export/release/ios -name '*.app' -type d | head -n 1)"
 
           if [[ -n "$ipa" ]]; then
             cp "$ipa" release/trickster-ios.ipa
+
           elif [[ -n "$app" ]]; then
-            ditto -c -k --sequesterRsrc --keepParent "$app" release/trickster-ios.zip
+            ditto -c -k --sequesterRsrc --keepParent \
+              "$app" release/trickster-ios.zip
+
           else
             echo "No iOS app or IPA found."
+            find export -maxdepth 6 -print
             exit 1
           fi
 
-      - name: Upload artifact
+      - name: Upload iOS artifact
         uses: actions/upload-artifact@v4
         with:
           name: trickster-ios
           path: |
             release/trickster-ios.ipa
             release/trickster-ios.zip
-          if-no-files-found: ignore
+          if-no-files-found: error
+          retention-days: 14
+
+  # ==========================================
+  # RELEASE
+  # ==========================================
 
   release:
     name: Upload release
@@ -294,6 +381,18 @@ jobs:
           path: release-assets
           pattern: trickster-*
           merge-multiple: true
+
+      - name: Verify release assets
+        shell: bash
+        run: |
+          set -e
+
+          if [ -z "$(find release-assets -type f)" ]; then
+            echo "No release assets found."
+            exit 1
+          fi
+
+          ls -lh release-assets
 
       - name: Select release
         id: release
