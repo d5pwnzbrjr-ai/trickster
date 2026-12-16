@@ -44,9 +44,11 @@ class FreeplayState extends MusicBeatState
 		songs.push(new TrickyButton(80,120,'menu/freeplay/Improbable Outset Button','menu/freeplay/Improbable Outset Confirm',selectSong, 'Improbable-Outset', -30));
 		songs.push(new TrickyButton(80,240,'menu/freeplay/Madness Button','menu/freeplay/Madness Confirm',selectSong, 'Madness', -30));
 		songs.push(new TrickyButton(80,360,'menu/freeplay/Hellclown Button','menu/freeplay/Hellclown Confirm',selectSong, 'Hellclown', -30));
-		var expurgationSuffix:String = diff == 1 ? "-Emoji" : "";
+		var expurgationSuffix:String = diff == 1 ? "-Emoji" : diff == 3 ? "-Matt" : "";
 		if (diff == 1)
 			songFour = new TrickyButton(300,420,'menu/freeplay/Expurgation Button-Emoji','menu/freeplay/Expurgation Confirm-Emoji',selectSong, 'expurgation', 0, 10);
+		if (diff == 3)
+			songFour = new TrickyButton(300,420,'menu/freeplay/Expurgation Button-Emoji','menu/freeplay/Expurgation Confirm-Matt',selectSong, 'expurgation', 0, 10);
 		else
 			songFour = new TrickyButton(300,420,'menu/freeplay/Expurgation Button','menu/freeplay/Expurgation Confirm',selectSong, 'expurgation', 0, 15);
 
