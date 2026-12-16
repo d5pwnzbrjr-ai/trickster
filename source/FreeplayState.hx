@@ -129,6 +129,8 @@ class FreeplayState extends MusicBeatState
 	     			return "EMOJI";
 				case 2:
 					return "MARIO";
+				case 3:
+					return "MATT";
 			}
 		}
 		switch (diff)
@@ -158,7 +160,9 @@ class FreeplayState extends MusicBeatState
 
 		PlayState.storyDifficulty = diffToUse;
 
-		var poop:String = songs[selectedIndex].pognt == 'expurgation' && diffToUse == 1 ? 'expurgation-emoji' : Highscore.formatSong(songs[selectedIndex].pognt.toLowerCase(), diffToUse);
+		var poop:String = songs[selectedIndex].pognt == 'expurgation' && diffToUse == 1 ? 'expurgation-
+				case 2:
+					return "MARIO";' : Highscore.formatSong(songs[selectedIndex].pognt.toLowerCase(), diffToUse);
 
 		PlayState.SONG = Song.loadFromJson(poop, songs[selectedIndex].pognt.toLowerCase());
 		PlayState.isStoryMode = false;
